@@ -1,6 +1,6 @@
 <?php
 define('ABSPATH','/'); define('CARTIVA_COMMERCE_TESTING',1); define('CARTIVA_COMMERCE_DIR',dirname(__DIR__).'/'); define('CARTIVA_COMMERCE_VERSION','1.8.0'); define('MINUTE_IN_SECONDS',60); define('DAY_IN_SECONDS',86400); define('HOUR_IN_SECONDS',3600);
-function add_filter(){} function add_action(){} function apply_filters($h,$v){return $v;} function __($s){return $s;} function esc_html__($s){return $s;} function esc_attr__($s){return $s;} function esc_html_e($s){echo $s;} function esc_attr_e($s){echo $s;}
+function wp_json_encode($d,$f=0){return json_encode($d,$f);} function wc_get_price_to_display($p){return $p->get_price();} function wp_get_attachment_image_url(){return false;} function add_filter(){} function add_action(){} function apply_filters($h,$v){return $v;} function __($s){return $s;} function esc_html__($s){return $s;} function esc_attr__($s){return $s;} function esc_html_e($s){echo $s;} function esc_attr_e($s){echo $s;}
 function esc_html($s){return htmlspecialchars((string)$s);} function esc_attr($s){return htmlspecialchars((string)$s);} function esc_url($s){return htmlspecialchars((string)$s);} function is_network_admin(){return false;} function _n($a,$b,$n){return $n==1?$a:$b;} function wp_hash($d){return md5($d);} function wp_timezone(){return new DateTimeZone('UTC');}
 function checked($a,$b=true,$e=true){$r=$a==$b?' checked="checked"':''; if($e) echo $r; return $r;} function selected($a,$b=true,$e=true){$r=$a==$b?' selected':''; if($e) echo $r; return $r;}
 function wp_parse_args($a,$d){return array_merge($d,(array)$a);} function absint($n){return abs((int)$n);} function sanitize_key($s){return strtolower(preg_replace('/[^a-z0-9_\-]/i','',$s));} function wp_unslash($v){return $v;}
@@ -19,13 +19,13 @@ class Redirect extends Exception{} function wp_safe_redirect($u){throw new Redir
 class GW{public $enabled='yes'; public $title='Cash on delivery'; function is_available(){return true;} function get_title(){return $this->title;}}
 class PGs{ function payment_gateways(){return ['cod'=>new GW];} function get_available_payment_gateways(){return ['cod'=>new GW];} }
 function WC(){ return new class { public $session=null; function payment_gateways(){return new PGs;} }; }
-class P{ public $id; function __construct($id){$this->id=$id;} function is_type($t){return $t==='simple';} function get_children(){return [];} function is_purchasable(){return true;} function is_in_stock(){return true;} function get_id(){return $this->id;} function get_parent_id(){return 0;} function get_name(){return "Panjabi {$this->id}";} function get_image_id(){return 0;} function get_formatted_name(){return $this->get_name();} }
+class P{ public $id; function __construct($id){$this->id=$id;} function is_type($t){return $t==='simple';} function get_children(){return [];} function is_purchasable(){return true;} function is_in_stock(){return true;} function get_id(){return $this->id;} function get_parent_id(){return 0;} function get_name(){return "Panjabi {$this->id}";} function get_image_id(){return 0;} function get_formatted_name(){return $this->get_name();} function get_short_description(){return "Soft cotton.";} function get_price(){return 1500;} }
 function wc_get_product($id){return in_array((int)$id,[10,11],true)?new P((int)$id):false;}
 function wc_get_product_types(){return ['simple'=>1,'variable'=>1];} function wc_get_products($a){ return [new class(10) extends P{ function get_sku(){return 'PJ';} }]; }
 class Cartiva_Commerce_Fields{ static function presets(){return ['bd_cod'=>1];} static function sanitize_config($c){return [];} }
 class Cartiva_Commerce_AB_Test{ static function test($id){return ['variant'=>0];} }
 class Cartiva_Commerce_Settings{ const PAGE='cartiva-commerce'; static function url($t='general'){return "settings&tab=$t";} static function main_checkout_is_block(){return false;} static function header($t){echo "<header>$t</header>";} }
-require CARTIVA_COMMERCE_DIR.'includes/functions.php'; foreach(['class-countdown','class-cod','class-landing','class-funnels','class-orders','class-courier','class-sms','class-setup'] as $c) require CARTIVA_COMMERCE_DIR."includes/$c.php";
+require CARTIVA_COMMERCE_DIR.'includes/functions.php'; foreach(['class-countdown','class-cod','class-landing','class-funnels','class-orders','class-courier','class-sms','class-templates','class-setup'] as $c) require CARTIVA_COMMERCE_DIR."includes/$c.php";
 $pass=0;$fail=0; function ok($c,$m){global $pass,$fail; if($c)$pass++; else {$fail++; echo "FAIL: $m\n";}}
 $S='Cartiva_Commerce_Setup';
 
@@ -60,6 +60,11 @@ ok($POSTS[$ck]['post_status']==='publish' && cartiva_commerce_funnel_of($ck)===$
 // funnel without upsell product
 $_POST=['product'=>10,'kind'=>'funnel']; try{ $S::quick_create(); }catch(Redirect $r){} $f2=106; ok(array_column(cartiva_commerce_funnel_steps($f2),'type')===['landing','checkout','thankyou'],'no upsell product: three steps');
 
+// Quick create with a design
+class_exists('Cartiva_Commerce_Templates');
+$_POST=['product'=>10,'kind'=>'landing','design'=>'gadgets','countdown'=>3]; try{ $S::quick_create(); }catch(Redirect $r){ $url=$r->getMessage(); }
+$last_id=max(array_keys($POSTS)); ok(str_contains($POSTS[$last_id]['post_content'],'cartiva-tpl--gadgets') && str_contains($POSTS[$last_id]['post_content'],'wp:cartiva-commerce/order-form'),'landing page made with the Gadgets design');
+$_POST=['product'=>10,'kind'=>'landing','design'=>'nope']; try{ $S::quick_create(); }catch(Redirect $r){} $last_id=max(array_keys($POSTS)); ok(!str_contains($POSTS[$last_id]['post_content'],'cartiva-tpl'),'unknown design: simple content');
 // Add step to a funnel
 $_GET=['funnel'=>$f,'type'=>'downsell']; try{ Cartiva_Commerce_Funnels::add_step(); }catch(Redirect $r){ $url=$r->getMessage(); }
 $steps=cartiva_commerce_funnel_steps($f); $last=end($steps); ok($last['type']==='downsell' && $POSTS[$last['id']]['post_status']==='draft' && str_contains($url,'post='.$last['id']),'new downsell step added at the end and opened');

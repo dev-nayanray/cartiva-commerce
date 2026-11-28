@@ -1,0 +1,51 @@
+/* Cartiva Commerce: Order on WhatsApp. */
+.cartiva-wa { margin: .75em 0 0; }
+.cartiva-wa__button {
+	display: flex;
+	gap: .5em;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	padding: .8em 1.2em;
+	border-radius: 999px;
+	background: #1a7f45;
+	color: #fff;
+	font-weight: 700;
+	line-height: 1.2;
+	text-decoration: none;
+	box-sizing: border-box;
+}
+.cartiva-wa__button:hover,
+.cartiva-wa__button:focus-visible { background: #136437; color: #fff; }
+.cartiva-wa__button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.cartiva-wa--product .cartiva-wa__button { display: inline-flex; width: auto; }
+.cartiva-wa-or {
+	display: flex;
+	gap: .75em;
+	align-items: center;
+	margin: 1em 0 0;
+	color: inherit;
+	font-size: .9em;
+	opacity: .7;
+}
+.cartiva-wa-or::before,
+.cartiva-wa-or::after { content: ""; flex: 1; border-top: 1px solid currentColor; opacity: .4; }
+.cartiva-wa-float {
+	position: fixed;
+	z-index: 9990;
+	inset-block-end: 1.25rem;
+	inset-inline-end: 1.25rem;
+	display: grid;
+	place-items: center;
+	width: 3.5rem;
+	height: 3.5rem;
+	border-radius: 50%;
+	background: #1a7f45;
+	color: #fff;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+.cartiva-wa-float .cartiva-wa__icon { width: 1.75rem; height: 1.75rem; }
+.cartiva-wa-float:focus-visible { outline: 3px solid #1a7f45; outline-offset: 3px; }
+/* Keep clear of the theme's mobile bottom bar. */
+@media (max-width: 781px) { .cartiva-wa-float { inset-block-end: 5rem; } }
+@media print { .cartiva-wa-float { display: none; } }

@@ -5,7 +5,7 @@ Requires at least: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
 Requires Plugins: woocommerce
-Stable tag: 2.1.0
+Stable tag: 2.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -219,7 +219,7 @@ The courier features connect to courier companies only after you add their API d
 * Pathao Courier (api-hermes.pathao.com, sandbox courier-api-sandbox.pathao.com): your Pathao login is sent to get an access token; the same order details are sent to book a parcel and the parcel number to read its status. Service terms and privacy policy: https://pathao.com
 * RedX (openapi.redx.com.bd, sandbox sandbox.redx.com.bd): the same order details and the chosen delivery area are sent to book a parcel; the parcel number to read its status; the list of delivery areas is downloaded. Service terms and privacy policy: https://redx.com.bd
 
-Customers' tracking links open the courier's own tracking page.
+Customers' tracking links open the courier's own tracking page. The Order on WhatsApp buttons open wa.me (WhatsApp) with a message the shopper sends themselves; nothing is sent by the plugin. WhatsApp terms and privacy policy: https://www.whatsapp.com/legal
 
 SMS features connect to the SMS company you choose in Settings > SMS, only after you add its details, and only to send a message you turned on (order messages, the new-order alert, phone codes, reminders) or a test. The phone number and the message text are sent.
 
@@ -229,6 +229,12 @@ SMS features connect to the SMS company you choose in Settings > SMS, only after
 * Other gateway: the address you enter yourself.
 
 == Changelog ==
+
+= 2.2.0 =
+* New: Order on WhatsApp. A button under landing page order forms and on product pages, and an optional floating chat button. The message names the product and price; clicks on landing pages are counted.
+* New: Ready-made landing page designs (Fashion, Gadgets, Beauty, Food), filled in with the product's name, price, picture and description. Choose one in Start here.
+* New: Delivery numbers in Analytics: parcels sent to the courier, delivered, returned and the delivery rate, plus WhatsApp clicks, per landing page and funnel.
+* New: Download the report as a spreadsheet (CSV) that opens in Excel and Google Sheets, Bangla included.
 
 = 2.1.0 =
 * New: SMS with BulkSMSBD, Alpha SMS, SSL Wireless or any gateway with a send link (Settings > SMS), with a Send test button.
@@ -311,6 +317,9 @@ SMS features connect to the SMS company you choose in Settings > SMS, only after
 * First release: landing pages with an order form block, per-form checkout fields, main checkout field editor, payment methods per landing page, thank-you page, Buy now button, and landing page results.
 
 == Upgrade Notice ==
+
+= 2.2.0 =
+Adds WhatsApp ordering, ready-made landing page designs, delivery numbers in Analytics and a spreadsheet download.
 
 = 2.1.0 =
 Adds SMS: order messages, new-order alerts, phone codes against fake orders and unfinished checkout reminders.

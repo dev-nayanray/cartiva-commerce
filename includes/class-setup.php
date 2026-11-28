@@ -211,6 +211,21 @@ class Cartiva_Commerce_Setup {
 							</div>
 						</fieldset>
 
+						<fieldset class="cartiva-field cartiva-quick-design">
+							<legend class="cartiva-field__label"><?php esc_html_e( 'Design', 'cartiva-commerce' ); ?></legend>
+							<div class="cartiva-design-cards">
+								<?php foreach ( Cartiva_Commerce_Templates::all() as $key => $design ) : ?>
+									<label class="cartiva-design-card cartiva-design-card--<?php echo esc_attr( $key ); ?>">
+										<input type="radio" name="design" value="<?php echo esc_attr( $key ); ?>" <?php checked( 'simple', $key ); ?> />
+										<span class="cartiva-design-card__swatch" aria-hidden="true"></span>
+										<strong><?php echo esc_html( $design[0] ); ?></strong>
+										<small><?php echo esc_html( $design[1] ); ?></small>
+									</label>
+								<?php endforeach; ?>
+							</div>
+							<span class="description"><?php esc_html_e( 'Filled in with the product name, price, picture and short description. Change any text afterwards.', 'cartiva-commerce' ); ?></span>
+						</fieldset>
+
 						<p class="cartiva-field cartiva-quick-upsell">
 							<label class="cartiva-field__label" for="cartiva-quick-upsell"><?php esc_html_e( 'Extra product to offer after the order (optional)', 'cartiva-commerce' ); ?></label>
 							<?php self::product_field( 'upsell', 'cartiva-quick-upsell', __( 'Extra product to offer after the order', 'cartiva-commerce' ) ); ?>
@@ -406,6 +421,8 @@ class Cartiva_Commerce_Setup {
 			'cod_only'  => ! empty( $_POST['cod_only'] ),
 		);
 		$status     = ! empty( $_POST['publish'] ) ? 'publish' : 'draft';
+		$design     = isset( $_POST['design'] ) ? sanitize_key( wp_unslash( $_POST['design'] ) ) : 'simple';
+		$design     = isset( Cartiva_Commerce_Templates::all()[ $design ] ) ? $design : 'simple';
 		$product    = $product_id ? wc_get_product( $product_id ) : null;
 		if ( ! $product ) {
 			set_transient( 'cartiva_setup_error_' . get_current_user_id(), __( 'Please choose the product to sell.', 'cartiva-commerce' ), MINUTE_IN_SECONDS * 5 );
@@ -414,7 +431,7 @@ class Cartiva_Commerce_Setup {
 		}
 		$name = wp_strip_all_tags( $product->get_name() );
 		if ( 'landing' === $kind ) {
-			$id = self::insert_page( $name, Cartiva_Commerce_Landing::default_content(), $status, self::landing_settings( $product_id, $choices ), $product );
+			$id = self::insert_page( $name, Cartiva_Commerce_Templates::content( $design, $product ), $status, self::landing_settings( $product_id, $choices ), $product );
 			Cartiva_Commerce_Landing::keep_notices();
 			wp_safe_redirect( admin_url( 'post.php?post=' . (int) $id . '&action=edit' ) );
 			exit;

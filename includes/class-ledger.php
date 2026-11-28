@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Cartiva_Commerce_Ledger {
 
-	const DB_VERSION = '1';
+	const DB_VERSION = '2';
 	const BACKFILL   = 'cartiva_commerce_ledger_backfill';
 	const BATCH      = 200;
 
@@ -74,6 +74,7 @@ class Cartiva_Commerce_Ledger {
 				upsell_revenue decimal(19,4) NOT NULL DEFAULT 0,
 				upsell_yes smallint(5) unsigned NOT NULL DEFAULT 0,
 				upsell_no smallint(5) unsigned NOT NULL DEFAULT 0,
+				courier varchar(12) NOT NULL DEFAULT '',
 				PRIMARY KEY  (order_id),
 				KEY landing_created (landing_id,created),
 				KEY status (status)
@@ -120,7 +121,11 @@ class Cartiva_Commerce_Ledger {
 			'upsell_revenue' => 0.0,
 			'upsell_yes'     => 0,
 			'upsell_no'      => 0,
+			'courier'        => (string) $order->get_meta( '_cartiva_courier_state' ),
 		);
+		if ( '' === $row['courier'] && '' !== (string) $order->get_meta( '_cartiva_consignment' ) ) {
+			$row['courier'] = 'pending';
+		}
 		foreach ( $order->get_items() as $item ) {
 			if ( '' !== (string) $item->get_meta( '_cartiva_bump' ) ) {
 				$row['bump']          = 1;
@@ -152,7 +157,7 @@ class Cartiva_Commerce_Ledger {
 			return;
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Our own table.
-		$wpdb->replace( self::table(), $row, array( '%d', '%d', '%s', '%d', '%s', '%f', '%d', '%f', '%f', '%d', '%d' ) );
+		$wpdb->replace( self::table(), $row, array( '%d', '%d', '%s', '%d', '%s', '%f', '%d', '%f', '%f', '%d', '%d', '%s' ) );
 		self::flush_cache();
 	}
 
@@ -232,6 +237,9 @@ class Cartiva_Commerce_Ledger {
 			'upsell_yes'     => 0,
 			'upsell_no'      => 0,
 			'upsell_revenue' => 0.0,
+			'sent'           => 0,
+			'delivered'      => 0,
+			'returned'       => 0,
 			'days'           => array(),
 		);
 		$landing_ids = array_values( array_unique( array_filter( array_map( 'intval', (array) $landing_ids ) ) ) );
@@ -262,6 +270,14 @@ class Cartiva_Commerce_Ledger {
 			),
 			ARRAY_A
 		);
+		// Parcels count whatever the order status (returned orders may be cancelled).
+		$parcels = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT courier, COUNT(*) AS parcels FROM {$table} WHERE landing_id IN ({$ids_in}) AND created >= %d AND created <= %d AND courier <> '' GROUP BY courier",
+				array_merge( $landing_ids, array( (int) $from, (int) $to ) )
+			),
+			ARRAY_A
+		);
 		$days  = $wpdb->get_results(
 			$wpdb->prepare( "SELECT day, SUM(total) AS revenue FROM {$table} WHERE {$where} GROUP BY day ORDER BY day", $args ),
 			ARRAY_A
@@ -273,6 +289,15 @@ class Cartiva_Commerce_Ledger {
 			}
 			foreach ( array( 'revenue', 'bump_revenue', 'upsell_revenue' ) as $key ) {
 				$sum[ $key ] = (float) $total[ $key ];
+			}
+		}
+		foreach ( (array) $parcels as $parcel ) {
+			$count        = (int) $parcel['parcels'];
+			$sum['sent'] += $count;
+			if ( in_array( $parcel['courier'], array( 'delivered', 'partial' ), true ) ) {
+				$sum['delivered'] += $count;
+			} elseif ( 'returned' === $parcel['courier'] ) {
+				$sum['returned'] += $count;
 			}
 		}
 		foreach ( (array) $days as $day ) {

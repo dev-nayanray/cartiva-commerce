@@ -1,6 +1,6 @@
 <?php
 define('ABSPATH','/tmp/fakewp/'); define('MINUTE_IN_SECONDS',60); define('ARRAY_A','ARRAY_A');
-@mkdir('/tmp/fakewp/wp-admin/includes',0777,true); file_put_contents('/tmp/fakewp/wp-admin/includes/upgrade.php','<?php function dbDelta($sql){ global $wpdb; $sql=preg_replace(["/bigint\\(20\\) unsigned/","/int\\(10\\) unsigned/","/tinyint\\(1\\) unsigned/","/smallint\\(5\\) unsigned/","/decimal\\(19,4\\)/","/varchar\\(20\\)/","/,\\s*KEY [a-z_]+ \\([a-z_,]+\\)/","/PRIMARY KEY  \\(order_id\\)/"],["INTEGER","INTEGER","INTEGER","INTEGER","REAL","TEXT","","PRIMARY KEY (order_id)"],$sql); $wpdb->pdo->exec($sql); }');
+@mkdir('/tmp/fakewp/wp-admin/includes',0777,true); file_put_contents('/tmp/fakewp/wp-admin/includes/upgrade.php','<?php function dbDelta($sql){ global $wpdb; $sql=preg_replace(["/bigint\\(20\\) unsigned/","/int\\(10\\) unsigned/","/tinyint\\(1\\) unsigned/","/smallint\\(5\\) unsigned/","/decimal\\(19,4\\)/","/varchar\\(\\d+\\)/","/,\\s*KEY [a-z_]+ \\([a-z_,]+\\)/","/PRIMARY KEY  \\(order_id\\)/"],["INTEGER","INTEGER","INTEGER","INTEGER","REAL","TEXT","","PRIMARY KEY (order_id)"],$sql); $wpdb->pdo->exec($sql); }');
 function add_action(){} function get_option($k,$d=false){global $OPT;return $OPT[$k]??$d;} function update_option($k,$v){global $OPT;$OPT[$k]=$v;} function delete_option($k){global $OPT;unset($OPT[$k]);}
 $EV=[]; function wp_next_scheduled($h){global $EV;return $EV[$h]??false;} function wp_schedule_single_event($t,$h){global $EV;$EV[$h]=$t;}
 $CACHE=[]; function wp_cache_get($k,$g){global $CACHE;return $CACHE["$g:$k"]??false;} function wp_cache_set($k,$v,$g,$t=0){global $CACHE;$CACHE["$g:$k"]=$v;}
@@ -20,7 +20,7 @@ $ALL=[]; function wc_get_orders($a){global $ALL; $ids=array_keys(array_filter($A
 require dirname(__DIR__).'/includes/class-ledger.php';
 $pass=0;$fail=0; function ok($c,$m){global $pass,$fail; if($c)$pass++; else {$fail++; echo "FAIL: $m\n";}}
 $L='Cartiva_Commerce_Ledger';
-$L::maybe_install(); ok(get_option('cartiva_commerce_db_version')==='1' && isset($EV[$L::BACKFILL]) && !$L::ready(),'table made, older orders queued');
+$L::maybe_install(); ok(get_option('cartiva_commerce_db_version')==='2' && isset($EV[$L::BACKFILL]) && !$L::ready(),'table made, older orders queued');
 $now=1764000000;
 $ALL[1]=new WC_Order(1,10,'processing',1000,$now-3600,[new Item(200,['_cartiva_bump'=>'1']),new Item(800)],[50=>'yes']);
 $ALL[2]=new WC_Order(2,10,'completed',500,$now-86400*3,[new Item(500)],[50=>'no']);
@@ -37,6 +37,13 @@ ok($L::summary([],0,0)['orders']===0,'no pages: zeros');
 // status change updates row
 $ALL[4]->status='processing'; $L::record($ALL[4]); ok($L::summary([10],0,$now+10)['orders']===3,'order moved to processing now counts (cache cleared)');
 $L::forget(4); ok($L::summary([10],0,$now+10)['orders']===2,'deleted order removed');
+// courier numbers count whatever the order status
+$ALL[6]=new WC_Order(6,20,'completed',300,$now-50,[]); $ALL[6]->meta+=['_cartiva_consignment'=>'C6','_cartiva_courier_state'=>'delivered'];
+$ALL[7]=new WC_Order(7,20,'cancelled',300,$now-50,[]); $ALL[7]->meta+=['_cartiva_consignment'=>'C7','_cartiva_courier_state'=>'returned'];
+$ALL[8]=new WC_Order(8,20,'processing',300,$now-50,[]); $ALL[8]->meta+=['_cartiva_consignment'=>'C8'];
+$ALL[9]=new WC_Order(9,20,'processing',300,$now-50,[]);
+foreach([6,7,8,9] as $i) $L::record($ALL[$i]);
+$s=$L::summary([20],0,$now+10); ok($s['orders']===3 && $s['sent']===3 && $s['delivered']===1 && $s['returned']===1,'parcels: 3 sent, 1 delivered, 1 returned (returned order cancelled but counted)');
 // backfill from scratch
 $wpdb->pdo->exec('DELETE FROM wp_cartiva_order_stats'); for($i=100;$i<350;$i++){ $ALL[$i]=new WC_Order($i,12,'completed',10,$now-50,[]); }
 $L::backfill(); ok(!$L::ready() && get_option('cartiva_commerce_ledger_offset')===200,'first batch of 200');

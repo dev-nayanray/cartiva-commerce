@@ -22,6 +22,87 @@ class Cartiva_Commerce_Analytics {
 	 */
 	public static function init() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
+		add_action( 'admin_post_cartiva_commerce_report_csv', array( __CLASS__, 'csv' ) );
+	}
+
+	/**
+	 * Report rows as a spreadsheet (CSV) download.
+	 */
+	public static function csv() {
+		if ( ! current_user_can( 'edit_pages' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'cartiva-commerce' ) );
+		}
+		check_admin_referer( 'cartiva_commerce_report_csv' );
+		$days   = isset( $_GET['range'] ) ? absint( wp_unslash( $_GET['range'] ) ) : 30;
+		$days   = isset( self::ranges()[ $days ] ) ? $days : 30;
+		$report = self::report( $days );
+		nocache_headers();
+		header( 'Content-Type: text/csv; charset=utf-8' );
+		header( 'Content-Disposition: attachment; filename="cartiva-report-' . gmdate( 'Y-m-d' ) . '-' . $days . 'd.csv"' );
+		echo self::csv_text( $report['rows'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CSV download, cells escaped in csv_text().
+		exit;
+	}
+
+	/**
+	 * CSV text of report rows (with a byte order mark so Excel reads Bangla).
+	 *
+	 * @param array $rows Report rows.
+	 * @return string
+	 */
+	public static function csv_text( $rows ) {
+		$head  = array(
+			__( 'Name', 'cartiva-commerce' ),
+			__( 'Type', 'cartiva-commerce' ),
+			__( 'Visits', 'cartiva-commerce' ),
+			__( 'Orders', 'cartiva-commerce' ),
+			__( 'Conversion', 'cartiva-commerce' ),
+			__( 'Revenue', 'cartiva-commerce' ),
+			__( 'Average order', 'cartiva-commerce' ),
+			__( 'Bump taken', 'cartiva-commerce' ),
+			__( 'Bump revenue', 'cartiva-commerce' ),
+			__( 'Upsells accepted', 'cartiva-commerce' ),
+			__( 'Upsell revenue', 'cartiva-commerce' ),
+			__( 'Sent to courier', 'cartiva-commerce' ),
+			__( 'Delivered', 'cartiva-commerce' ),
+			__( 'Returned', 'cartiva-commerce' ),
+			__( 'Delivery rate', 'cartiva-commerce' ),
+			__( 'WhatsApp clicks', 'cartiva-commerce' ),
+		);
+		$lines = array( $head );
+		foreach ( $rows as $row ) {
+			$lines[] = array(
+				$row['title'],
+				'funnel' === $row['kind'] ? __( 'Funnel', 'cartiva-commerce' ) : __( 'Landing page', 'cartiva-commerce' ),
+				(int) $row['visits'],
+				(int) $row['orders'],
+				self::percent( $row['orders'], $row['visits'] ),
+				round( (float) $row['revenue'], 2 ),
+				$row['orders'] ? round( $row['revenue'] / $row['orders'], 2 ) : 0,
+				self::percent( $row['bump_orders'], $row['orders'] ),
+				round( (float) $row['bump_revenue'], 2 ),
+				self::percent( $row['upsell_yes'], $row['upsell_yes'] + $row['upsell_no'] ),
+				round( (float) $row['upsell_revenue'], 2 ),
+				(int) $row['sent'],
+				(int) $row['delivered'],
+				(int) $row['returned'],
+				self::percent( $row['delivered'], $row['delivered'] + $row['returned'] ),
+				(int) $row['wa'],
+			);
+		}
+		$out = "\xEF\xBB\xBF";
+		foreach ( $lines as $line ) {
+			$cells = array();
+			foreach ( $line as $cell ) {
+				$cell = (string) $cell;
+				// Keep spreadsheet apps from running cell text as a formula.
+				if ( preg_match( '/^[=+\-@\t\r]/', $cell ) && ! is_numeric( $cell ) ) {
+					$cell = "'" . $cell;
+				}
+				$cells[] = '"' . str_replace( '"', '""', $cell ) . '"';
+			}
+			$out .= implode( ',', $cells ) . "\r\n";
+		}
+		return $out;
 	}
 
 	/**
@@ -101,6 +182,9 @@ class Cartiva_Commerce_Analytics {
 			'upsell_yes'     => 0,
 			'upsell_no'      => 0,
 			'upsell_revenue' => 0.0,
+			'sent'           => 0,
+			'delivered'      => 0,
+			'returned'       => 0,
 			'days'           => array(),
 		);
 		foreach ( $orders as $order ) {
@@ -126,6 +210,12 @@ class Cartiva_Commerce_Analytics {
 				}
 			}
 			$sum['bump_orders'] += $has_bump ? 1 : 0;
+			if ( '' !== (string) $order->get_meta( '_cartiva_consignment' ) ) {
+				$state        = (string) $order->get_meta( '_cartiva_courier_state' );
+				$sum['sent'] += 1;
+				$sum['delivered'] += in_array( $state, array( 'delivered', 'partial' ), true ) ? 1 : 0;
+				$sum['returned']  += 'returned' === $state ? 1 : 0;
+			}
 			$decisions           = $order->get_meta( '_cartiva_offers' );
 			foreach ( is_array( $decisions ) ? $decisions : array() as $answer ) {
 				$sum[ 'yes' === $answer ? 'upsell_yes' : 'upsell_no' ] += 1;
@@ -203,7 +293,7 @@ class Cartiva_Commerce_Analytics {
 	 * @return array
 	 */
 	public static function report( $days ) {
-		$key    = 'cartiva_analytics_' . (int) $days;
+		$key    = 'cartiva_analytics_v2_' . (int) $days;
 		$cached = get_transient( $key );
 		if ( is_array( $cached ) ) {
 			return $cached;
@@ -229,8 +319,13 @@ class Cartiva_Commerce_Analytics {
 			foreach ( $pages['entry'] as $id ) {
 				$visit += cartiva_commerce_visits_between( $id, $first, $today );
 			}
+			$wa = 0;
+			foreach ( $pages['all'] as $id ) {
+				$wa += cartiva_commerce_visits_between( $id, $first, $today, '_cartiva_wa' );
+			}
 			$rows[] = array_merge(
 				array(
+					'wa'     => $wa,
 					'title'  => get_the_title( $funnel ),
 					'link'   => get_edit_post_link( $funnel->ID, 'raw' ),
 					'kind'   => 'funnel',
@@ -258,11 +353,14 @@ class Cartiva_Commerce_Analytics {
 				$ids[] = (int) $ab['variant'];
 			}
 			$visit = 0;
+			$wa    = 0;
 			foreach ( $ids as $id ) {
 				$visit += cartiva_commerce_visits_between( $id, $first, $today );
+				$wa    += cartiva_commerce_visits_between( $id, $first, $today, '_cartiva_wa' );
 			}
 			$rows[] = array_merge(
 				array(
+					'wa'     => $wa,
 					'title'  => get_the_title( $landing ),
 					'link'   => get_edit_post_link( $landing->ID, 'raw' ),
 					'kind'   => 'landing',
@@ -281,6 +379,10 @@ class Cartiva_Commerce_Analytics {
 			'upsell_yes'     => 0,
 			'upsell_no'      => 0,
 			'upsell_revenue' => 0.0,
+			'sent'           => 0,
+			'delivered'      => 0,
+			'returned'       => 0,
+			'wa'             => 0,
 		);
 		$daily  = array();
 		for ( $i = $days - 1; $i >= 0; $i-- ) {
@@ -381,6 +483,7 @@ class Cartiva_Commerce_Analytics {
 			__( 'Conversion', 'cartiva-commerce' )        => self::percent( $t['orders'], $t['visits'] ),
 			__( 'Order bump taken', 'cartiva-commerce' )  => self::percent( $t['bump_orders'], $t['orders'] ),
 			__( 'Upsells accepted', 'cartiva-commerce' )  => self::percent( $t['upsell_yes'], $t['upsell_yes'] + $t['upsell_no'] ),
+			__( 'Delivery rate', 'cartiva-commerce' )     => self::percent( $t['delivered'], $t['delivered'] + $t['returned'] ),
 		);
 		?>
 		<div class="wrap cartiva-commerce-admin cartiva-analytics">
@@ -395,6 +498,7 @@ class Cartiva_Commerce_Analytics {
 					<?php endforeach; ?>
 				</select>
 				<noscript><button class="button"><?php esc_html_e( 'Show', 'cartiva-commerce' ); ?></button></noscript>
+				<a class="button" href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=cartiva_commerce_report_csv&range=' . $days ), 'cartiva_commerce_report_csv' ) ); ?>"><?php esc_html_e( 'Download as spreadsheet (CSV)', 'cartiva-commerce' ); ?></a>
 			</form>
 
 			<ul class="cartiva-tiles">
@@ -426,6 +530,11 @@ class Cartiva_Commerce_Analytics {
 							<th scope="col"><?php esc_html_e( 'Bump revenue', 'cartiva-commerce' ); ?></th>
 							<th scope="col"><?php esc_html_e( 'Upsells accepted', 'cartiva-commerce' ); ?></th>
 							<th scope="col"><?php esc_html_e( 'Upsell revenue', 'cartiva-commerce' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Sent to courier', 'cartiva-commerce' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Delivered', 'cartiva-commerce' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Returned', 'cartiva-commerce' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'Delivery rate', 'cartiva-commerce' ); ?></th>
+							<th scope="col"><?php esc_html_e( 'WhatsApp clicks', 'cartiva-commerce' ); ?></th>
 						</tr></thead>
 						<tbody>
 							<?php foreach ( $report['rows'] as $row ) : ?>
@@ -443,6 +552,11 @@ class Cartiva_Commerce_Analytics {
 									<td><?php echo wp_kses_post( wc_price( $row['bump_revenue'] ) ); ?></td>
 									<td><?php echo esc_html( self::percent( $row['upsell_yes'], $row['upsell_yes'] + $row['upsell_no'] ) ); ?></td>
 									<td><?php echo wp_kses_post( wc_price( $row['upsell_revenue'] ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( $row['sent'] ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( $row['delivered'] ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( $row['returned'] ) ); ?></td>
+									<td><?php echo esc_html( self::percent( $row['delivered'], $row['delivered'] + $row['returned'] ) ); ?></td>
+									<td><?php echo esc_html( number_format_i18n( $row['wa'] ) ); ?></td>
 								</tr>
 							<?php endforeach; ?>
 						</tbody>
@@ -450,6 +564,7 @@ class Cartiva_Commerce_Analytics {
 					</div>
 				<?php endif; ?>
 				<p class="description"><?php esc_html_e( 'Visits count the first step of each funnel, without bots and your own visits while logged in. Orders count processing, completed and on-hold orders. Numbers refresh every 10 minutes. Daily visits are recorded from version 1.3 on.', 'cartiva-commerce' ); ?></p>
+				<p class="description"><?php esc_html_e( 'Delivery rate is delivered parcels out of delivered and returned ones, for orders sent to Steadfast, Pathao or RedX from here.', 'cartiva-commerce' ); ?></p>
 			</div>
 		</div>
 		<?php

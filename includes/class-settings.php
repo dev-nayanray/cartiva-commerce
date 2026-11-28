@@ -220,6 +220,12 @@ class Cartiva_Commerce_Settings {
 		} else {
 			$output['buy_now']       = ! empty( $input['buy_now'] );
 			$output['buy_now_label'] = isset( $input['buy_now_label'] ) ? sanitize_text_field( $input['buy_now_label'] ) : '';
+			$output['wa_number']     = isset( $input['wa_number'] ) ? sanitize_text_field( $input['wa_number'] ) : '';
+			$output['wa_landing']    = ! empty( $input['wa_landing'] );
+			$output['wa_product']    = ! empty( $input['wa_product'] );
+			$output['wa_float']      = ! empty( $input['wa_float'] );
+			$output['wa_label']      = isset( $input['wa_label'] ) ? sanitize_text_field( $input['wa_label'] ) : '';
+			$output['wa_text']       = isset( $input['wa_text'] ) ? sanitize_textarea_field( $input['wa_text'] ) : '';
 		}
 		return $output;
 	}
@@ -703,6 +709,35 @@ class Cartiva_Commerce_Settings {
 				</td>
 			</tr>
 		</table>
+
+		<h2><?php esc_html_e( 'Order on WhatsApp', 'cartiva-commerce' ); ?></h2>
+		<p class="description"><?php esc_html_e( 'Many shoppers prefer to order by message. The button opens WhatsApp with a ready message that names the product and price.', 'cartiva-commerce' ); ?></p>
+		<table class="form-table" role="presentation">
+			<tr>
+				<th scope="row"><label for="cartiva-wa-number"><?php esc_html_e( 'Your WhatsApp number', 'cartiva-commerce' ); ?></label></th>
+				<td><input type="tel" class="regular-text" id="cartiva-wa-number" name="cartiva_commerce_settings[wa_number]" value="<?php echo esc_attr( (string) $settings['wa_number'] ); ?>" placeholder="01XXXXXXXXX" /></td>
+			</tr>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Show the button', 'cartiva-commerce' ); ?></th>
+				<td>
+					<label class="cartiva-switch"><input type="checkbox" name="cartiva_commerce_settings[wa_landing]" value="1" <?php checked( ! empty( $settings['wa_landing'] ) ); ?> /> <span><?php esc_html_e( 'Under the order form of landing pages', 'cartiva-commerce' ); ?></span></label>
+					<label class="cartiva-switch"><input type="checkbox" name="cartiva_commerce_settings[wa_product]" value="1" <?php checked( ! empty( $settings['wa_product'] ) ); ?> /> <span><?php esc_html_e( 'On product pages, under Add to cart', 'cartiva-commerce' ); ?></span></label>
+					<label class="cartiva-switch"><input type="checkbox" name="cartiva_commerce_settings[wa_float]" value="1" <?php checked( ! empty( $settings['wa_float'] ) ); ?> /> <span><?php esc_html_e( 'A round chat button in the corner of every page', 'cartiva-commerce' ); ?></span></label>
+				</td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="cartiva-wa-label"><?php esc_html_e( 'Button text', 'cartiva-commerce' ); ?></label></th>
+				<td><input type="text" class="regular-text" id="cartiva-wa-label" name="cartiva_commerce_settings[wa_label]" value="<?php echo esc_attr( (string) $settings['wa_label'] ); ?>" placeholder="<?php esc_attr_e( 'Order on WhatsApp', 'cartiva-commerce' ); ?>" /></td>
+			</tr>
+			<tr>
+				<th scope="row"><label for="cartiva-wa-text"><?php esc_html_e( 'Message', 'cartiva-commerce' ); ?></label></th>
+				<td>
+					<textarea id="cartiva-wa-text" class="large-text" rows="2" name="cartiva_commerce_settings[wa_text]" placeholder="<?php esc_attr_e( 'Hello, I want to order {product} ({price}). {url}', 'cartiva-commerce' ); ?>"><?php echo esc_textarea( (string) $settings['wa_text'] ); ?></textarea>
+					<p class="description"><?php esc_html_e( '{product}, {price} and {url} are filled in. Clicks on landing pages are counted in Analytics.', 'cartiva-commerce' ); ?></p>
+				</td>
+			</tr>
+		</table>
+
 		<div class="cartiva-card cartiva-card--hint">
 			<h2><?php esc_html_e( 'Funnels and landing pages', 'cartiva-commerce' ); ?></h2>
 			<p><?php esc_html_e( 'A landing page sells one product with the order form on the same page. A funnel leads shoppers through steps: a sales page, a checkout, an optional upsell and a thank-you page.', 'cartiva-commerce' ); ?></p>
